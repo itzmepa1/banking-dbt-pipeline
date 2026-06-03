@@ -1,6 +1,6 @@
 # Banking Transaction Analytics Pipeline
 
-An end-to-end ELT pipeline that ingests 6.3M+ banking transactions into Snowflake, applies rule-based fraud detection logic using DBT, and serves analytics-ready datasets for risk monitoring and customer segmentation.
+An end-to-end ELT pipeline that ingests 6.3M+ banking transactions from AWS S3 into Snowflake, applies rule-based fraud detection logic using DBT, and serves analytics-ready datasets for risk monitoring and customer segmentation.
 
 ---
 
@@ -10,8 +10,12 @@ An end-to-end ELT pipeline that ingests 6.3M+ banking transactions into Snowflak
 Raw CSV (PaySim - 6.3M transactions)
             │
             ▼
-  Snowflake Internal Stage
-  (COPY INTO - CSV/Parquet)
+        AWS S3 Bucket
+  (banking-transactions-pavan)
+            │
+            ▼
+  Snowflake External Stage
+  (COPY INTO from S3 via IAM credentials)
             │
             ▼
   ┌─────────────────────┐
@@ -41,7 +45,8 @@ with fraud flags    risk profiles
 |---|---|
 | Data Warehouse | Snowflake |
 | Transformation | DBT Core |
-| Data Ingestion | Snowflake COPY INTO (CSV, Parquet) |
+| Cloud Storage | AWS S3 (ap-south-1) |
+| Data Ingestion | Snowflake COPY INTO from AWS S3 via external stage |
 | Orchestration | Snowflake Tasks (CRON scheduled) |
 | Surrogate Keys | dbt-utils `generate_surrogate_key` |
 | Audit & Recovery | Snowflake Time Travel |
@@ -107,7 +112,8 @@ All tests defined in `schema.yml` and run via `dbt test`:
 
 ## Snowflake Features Used
 
-- **COPY INTO** — bulk ingestion from internal stage
+- **External Stage** — connected to AWS S3 bucket via IAM credentials
+- **COPY INTO** — bulk ingestion from S3 (CSV format)
 - **Clustering Keys** — on `transaction_date` for query performance
 - **Snowflake Tasks** — daily pipeline refresh via CRON scheduler
 - **Time Travel** — point-in-time query and backup for audit recovery
@@ -119,6 +125,7 @@ All tests defined in `schema.yml` and run via `dbt test`:
 ### Prerequisites
 - Python 3.8+
 - Snowflake account (free trial at snowflake.com)
+- AWS account with S3 bucket and IAM credentials
 - DBT Core with Snowflake adapter
 
 ### Installation
@@ -158,12 +165,28 @@ banking_pipeline:
       threads: 4
 ```
 
-### Load Raw Data
+### Load Raw Data from S3
 
-1. Download [PaySim dataset](https://www.kaggle.com/datasets/ealaxi/paysim1)
-2. Rename to `transactions.csv`
-3. Upload to Snowflake internal stage via Snowsight
-4. Run the COPY INTO command from `setup/load_raw_data.sql`
+```sql
+-- Create external stage pointing to S3
+CREATE OR REPLACE STAGE BANKING_DB.RAW.TRANSACTIONS_STAGE_S3
+  URL = 's3://banking-transactions-pavan/'
+  CREDENTIALS = (
+    AWS_KEY_ID = 'your_aws_key_id'
+    AWS_SECRET_KEY = 'your_aws_secret_key'
+  )
+  FILE_FORMAT = (
+    TYPE = 'CSV'
+    FIELD_OPTIONALLY_ENCLOSED_BY = '"'
+    SKIP_HEADER = 1
+  );
+
+-- Load into Snowflake
+COPY INTO BANKING_DB.RAW.RAW_TRANSACTIONS
+FROM @BANKING_DB.RAW.TRANSACTIONS_STAGE_S3/transactions.csv
+FILE_FORMAT = (TYPE = 'CSV' FIELD_OPTIONALLY_ENCLOSED_BY = '"' SKIP_HEADER = 1)
+ON_ERROR = 'CONTINUE';
+```
 
 ### Run the Pipeline
 
@@ -199,11 +222,11 @@ dbt docs serve
 
 ## Key Results
 
-- Processed **6.3M+ banking transactions** through a multi-layer ELT pipeline
+- Ingested **6.3M+ banking transactions** from AWS S3 into Snowflake via external stage
 - Identified **HIGH / MEDIUM / LOW risk** transactions using rule-based fraud logic
 - Incremental model processes only **new records** on each run — no full reloads
 - Automated daily refresh via **Snowflake Tasks**
-- Full **audit trail** via Snowflake Time Travel
+- Full **audit trail** via Snowflake Time Travel for point-in-time recovery
 
 ---
 
