@@ -99,7 +99,7 @@ All tests defined in `schema.yml` and run via `dbt test`:
 
 ## Pipeline Lineage
 
-![Lineage Graph](lineage graph.png)
+![Lineage Graph](lineage_graph.png)
 
 > Generated via `dbt docs generate` and `dbt docs serve`
 
