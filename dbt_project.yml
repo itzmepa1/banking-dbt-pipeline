@@ -1,0 +1,21 @@
+name: 'banking_pipeline'
+version: '1.0.0'
+config-version: 2
+
+profile: 'banking_pipeline'
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+models:
+  banking_pipeline:
+    staging:
+      +schema: DEV
+      +materialized: view
+    intermediate:
+      +schema: DEV
+      +materialized: view
+    marts:
+      +schema: ANALYTICS
+      +materialized: table
